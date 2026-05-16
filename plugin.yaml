@@ -1,0 +1,27 @@
+# Hermes Agent memory provider plugin manifest.
+# Consumed by hermes-agent's plugin discovery
+# (plugins/memory/__init__.py / $HERMES_HOME/plugins/<name>/).
+#
+# The plugin entry point is ais/__init__.py, which exposes the
+# AISMemoryProvider class implementing the MemoryProvider ABC at
+# agent/memory_provider.py:42 in hermes-agent.
+
+name: ais
+version: 0.1.0
+description: "AIS — cross-session knowledge-graph memory with temporal reasoning, RRF hybrid retrieval, and Ed25519 DID key auth."
+
+pip_dependencies:
+  - "hermes-memory-ais>=0.1.0"
+
+# Required server-side endpoints come from AIS itself, not env vars set by
+# the user. The plugin needs the user's Ed25519 keypair from
+# `npx aismemory enable-key-auth` (one-time setup); if missing, the plugin
+# directs the user to run that command before completing `hermes memory setup`.
+requires_env: []
+
+# Hooks the plugin overrides — declared here so Hermes knows which
+# lifecycle calls to route to us.
+hooks:
+  - on_turn_start
+  - on_session_end
+  - on_session_switch
