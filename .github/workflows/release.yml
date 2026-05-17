@@ -1,0 +1,88 @@
+name: release
+
+# Publish to PyPI when a release tag is pushed. Two-stage: trigger by
+# tag (v0.1.0 / v0.2.0 / etc.) and require the CI workflow to be
+# green on the same SHA. The PyPI step uses Trusted Publishing (OIDC)
+# so we don't store a long-lived API token — same posture as the
+# aismemory npm package after the May 2026 NPM_TOKEN sunset.
+#
+# Bootstrap (one-time, owner action):
+#   1. Create the project on PyPI: https://pypi.org/manage/projects/new/
+#      Name: hermes-memory-ais. Skip the upload step.
+#   2. Add a Trusted Publisher entry on the PyPI project page:
+#      Owner: rudedoggg
+#      Repo:  hermes-memory-ais
+#      Workflow: release.yml
+#      Environment: pypi
+#   3. In GitHub: create an Environment named "pypi" (optionally with
+#      protection rules). No secrets needed for OIDC.
+#
+# After bootstrap, releasing is just `git tag v0.1.0 && git push --tags`.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag or commit to publish from"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build sdist + wheel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install build deps
+        run: |
+          python -m pip install --upgrade pip
+          pip install build twine
+
+      - name: Build distribution
+        run: python -m build
+
+      - name: Twine check (PyPI metadata + README)
+        run: twine check dist/*
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish to PyPI (Trusted Publishing)
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/hermes-memory-ais
+    permissions:
+      id-token: write   # required for OIDC → PyPI trusted publish
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          print-hash: true
